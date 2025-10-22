@@ -1,0 +1,109 @@
+namespace: concedii
+
+backend:
+  name: concedii-backend
+  image: cosminregistrydev.azurecr.io/concedii-backend
+  tag: ""
+  replicaCount: 2
+  port: 5000
+  servicePortName: http
+  secretName: concedii-secrets
+  selectorLabel: backend
+  env:
+    - name: PORT
+      value: "5000"
+    - name: GUNICORN_WORKERS
+      value: "2"
+    - name: GUNICORN_TIMEOUT
+      value: "60"
+    - name: METRICS_REFRESH_INTERVAL_SECONDS
+      value: "30"
+    - name: GUNICORN_WORKER_CLASS
+      value: "sync"
+    - name: GUNICORN_THREADS
+      value: "2"
+    - name: METRICS_PRIMARY
+      value: "1"
+    - name: DB_POOL_SIZE
+      value: "8"
+  resources: {}
+  probes:
+    liveness:
+      httpGet:
+        path: /api/healthz
+        port: 5000
+      initialDelaySeconds: 30
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 5
+    readiness:
+      httpGet:
+        path: /api/healthz
+        port: 5000
+      initialDelaySeconds: 20
+      periodSeconds: 10
+      timeoutSeconds: 10
+      failureThreshold: 6
+  serviceAnnotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "5000"
+    prometheus.io/path: "/metrics"
+  serviceMonitor:
+    enabled: true
+    name: ""
+    namespace: monitoring
+    releaseLabel: monitoring
+    interval: 10s
+    path: /metrics
+    portName: ""
+    additionalLabels: {}
+  legacyService:
+    enabled: false
+    name: ""
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+
+frontend:
+  image: cosminregistrydev.azurecr.io/concedii-frontend
+  tag: ""
+  replicaCount: 2
+  port: 80
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "200m"
+      memory: "256Mi"
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+
+ingress:
+  enabled: true
+  className: nginx
+  host: cosmin-concedii.bench.az.am-isd.com
+  tlsSecret: concedii-tls
+  issuer: letsencrypt-prod
+
+certManager:
+  clusterIssuerName: letsencrypt-prod  
+  email: pascariucosmin93@gmail.com
+  secretName: letsencrypt-staging
+
+imagePullSecrets:
+  - name: acr-secret
+
+# Prometheus (kube-prometheus-stack) wiring for external scrape configs
+kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      additionalScrapeConfigs:
+        name: external-scrape-config
+        key: additional-scrape-configs.yaml
+        optional: false
