@@ -1,0 +1,394 @@
+name: Build, Push, Scan and Deploy
+
+# Ensure artifact uploads are permitted
+permissions:
+  actions: write
+  contents: read
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  tests:
+    runs-on: test
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install Python toolchain
+        run: |
+          apt-get update
+          apt-get install -y python3 python3-venv python3-pip git curl docker.io docker-compose
+
+      - name: Setup venv
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          mkdir -p reports
+
+      # 🔹 Flake8
+      - name: Run flake8 linting
+        run: |
+          . .venv/bin/activate
+          pip install flake8 flake8-html
+          flake8 backend \
+            --count --statistics \
+            --format=html --htmldir=reports/flake8-report || true
+      - name: Upload flake8 report
+        if: always() && hashFiles('reports/flake8-report/**') != ''
+        uses: actions/upload-artifact@v3
+        with:
+          name: flake8-report
+          path: reports/flake8-report/
+
+      # 🔹 Mypy
+      - name: Run type checking (Mypy)
+        run: |
+          . .venv/bin/activate
+          pip install mypy lxml
+          mypy backend --html-report reports/mypy-report || true
+      - name: Upload mypy report
+        if: always() && hashFiles('reports/mypy-report/**') != ''
+        uses: actions/upload-artifact@v3
+        with:
+          name: mypy-report
+          path: reports/mypy-report/
+
+      # 🔹 Bandit
+      - name: Security check (Bandit)
+        run: |
+          . .venv/bin/activate
+          pip install bandit
+          bandit -r backend -f html -o reports/bandit-report.html || true
+      - name: Upload bandit report
+        if: always() && hashFiles('reports/bandit-report.html') != ''
+        uses: actions/upload-artifact@v3
+        with:
+          name: bandit-report
+          path: reports/bandit-report.html
+
+      # 🔹 Safety
+      - name: Dependency vulnerabilities
+        run: |
+          . .venv/bin/activate
+          pip install safety
+          safety check --output html --file backend/requirements.txt > reports/safety-report.html || true
+      - name: Upload safety report
+        if: always() && hashFiles('reports/safety-report.html') != ''
+        uses: actions/upload-artifact@v3
+        with:
+          name: safety-report
+          path: reports/safety-report.html
+
+      # 🔹 Unit tests
+      - name: Run unit tests with coverage
+        env:
+          UNIT_TESTING: "1"
+        run: |
+          . .venv/bin/activate
+          pip install pytest pytest-html pytest-cov
+          pytest --maxfail=1 --disable-warnings -v \
+            --cov=backend --cov-report=xml --cov-report=html:reports/coverage \
+            --junitxml=reports/unit-tests.xml \
+            --html=reports/unit-tests.html
+      - name: Upload tests and coverage reports
+        if: always() && hashFiles('reports/**') != ''
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-and-coverage-reports
+          path: reports/
+
+
+  build-and-push:
+    needs: tests
+    runs-on: docker-host
+    outputs:
+      short_sha: ${{ steps.vars.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set short SHA
+        id: vars
+        run: echo "short_sha=${GITHUB_SHA::6}" >> $GITHUB_OUTPUT
+
+      - name: Login to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.AZURE_REGISTRY }}
+          username: ${{ secrets.AZURE_REGISTRY_USERNAME }}
+          password: ${{ secrets.AZURE_REGISTRY_PASSWORD }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build & push backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ secrets.AZURE_REGISTRY }}/concedii-backend:${{ steps.vars.outputs.short_sha }}
+
+      - name: Build & push frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ secrets.AZURE_REGISTRY }}/concedii-frontend:${{ steps.vars.outputs.short_sha }}
+
+
+  image-scan:
+    needs: build-and-push
+    runs-on: docker-host
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Normalize ACR registry
+        run: |
+          REGHOST=$(echo '${{ secrets.AZURE_REGISTRY }}' | sed -E 's#^https?://##')
+          echo "REGISTRY=$REGHOST" >> $GITHUB_ENV
+          AUTH=$(echo -n '${{ secrets.AZURE_REGISTRY_USERNAME }}:${{ secrets.AZURE_REGISTRY_PASSWORD }}' | base64 -w0)
+          echo "DOCKER_AUTH_CONFIG={\"auths\":{\"$REGHOST\":{\"auth\":\"$AUTH\"}}}" >> $GITHUB_ENV
+
+      - name: Login to ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.AZURE_REGISTRY_USERNAME }}
+          password: ${{ secrets.AZURE_REGISTRY_PASSWORD }}
+
+      - name: Set short SHA
+        run: echo "SHORT_SHA=${{ needs.build-and-push.outputs.short_sha }}" >> $GITHUB_ENV
+
+      - name: Pull images for scanning
+        run: |
+          docker pull $REGISTRY/concedii-backend:${SHORT_SHA}
+          docker pull $REGISTRY/concedii-frontend:${SHORT_SHA}
+
+      - name: Pull Trivy
+        run: docker pull $REGISTRY/trivy:0.67.2
+
+      - name: Initialize Trivy DB
+        run: |
+          mkdir -p $HOME/.cache/trivy
+          docker run --rm \
+            -v $HOME/.cache/trivy:/root/.cache/trivy \
+            $REGISTRY/trivy:0.67.2 image --download-db-only --db-repository ghcr.io/aquasecurity/trivy-db:2
+
+      - name: Scan backend image
+        env:
+          DOCKER_AUTH_CONFIG: ${{ env.DOCKER_AUTH_CONFIG }}
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v $HOME/.cache/trivy:/root/.cache/trivy \
+            -v $PWD/reports:/out \
+            -e DOCKER_AUTH_CONFIG="$DOCKER_AUTH_CONFIG" \
+            $REGISTRY/trivy:0.67.2 image \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --skip-db-update \
+            --cache-dir /root/.cache/trivy \
+            --timeout 5m \
+            --format template \
+            --template /tpl/trivy-html.tpl \
+            --output /out/trivy-backend.html \
+            --exit-code 0 \
+            $REGISTRY/concedii-backend:${SHORT_SHA}
+
+          # Also print a concise table to logs
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v $HOME/.cache/trivy:/root/.cache/trivy \
+            -e DOCKER_AUTH_CONFIG="$DOCKER_AUTH_CONFIG" \
+            $REGISTRY/trivy:0.67.2 image \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --skip-db-update \
+            --cache-dir /root/.cache/trivy \
+            --timeout 5m \
+            --format table \
+            --exit-code 0 \
+            $REGISTRY/concedii-backend:${SHORT_SHA}
+
+      - name: Scan frontend image
+        env:
+          DOCKER_AUTH_CONFIG: ${{ env.DOCKER_AUTH_CONFIG }}
+        run: |
+          mkdir -p reports
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v $HOME/.cache/trivy:/root/.cache/trivy \
+            -v $PWD/ci:/tpl \
+            -v $PWD/reports:/out \
+            -e DOCKER_AUTH_CONFIG="$DOCKER_AUTH_CONFIG" \
+            $REGISTRY/trivy:0.67.2 image \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --skip-db-update \
+            --cache-dir /root/.cache/trivy \
+            --timeout 5m \
+            --format template \
+            --template /tpl/trivy-html.tpl \
+            --output /out/trivy-frontend.html \
+            --exit-code 0 \
+            $REGISTRY/concedii-frontend:${SHORT_SHA}
+
+          # Also print a concise table to logs
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v $HOME/.cache/trivy:/root/.cache/trivy \
+            -e DOCKER_AUTH_CONFIG="$DOCKER_AUTH_CONFIG" \
+            $REGISTRY/trivy:0.67.2 image \
+            --scanners vuln \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --skip-db-update \
+            --cache-dir /root/.cache/trivy \
+            --timeout 5m \
+            --format table \
+            --exit-code 0 \
+            $REGISTRY/concedii-frontend:${SHORT_SHA}
+
+      - name: Upload Trivy backend HTML
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: trivy-backend-report
+          path: reports/trivy-backend.html
+          if-no-files-found: warn
+
+      - name: Upload Trivy frontend HTML
+        if: always() 
+        uses: actions/upload-artifact@v3
+        with:
+          name: trivy-frontend-report
+          path: reports/trivy-frontend.html
+          if-no-files-found: warn
+  deploy:
+    needs: build-and-push
+    if: success() || cancelled() || always()
+    runs-on: docker-host
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set short SHA
+        run: echo "SHORT_SHA=${{ needs.build-and-push.outputs.short_sha }}" >> $GITHUB_ENV
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
+          kubectl config current-context
+          kubectl get nodes
+
+      - name: Install cert-manager
+        run: |
+          if ! kubectl get ns cert-manager &>/dev/null; then
+            helm repo add jetstack https://charts.jetstack.io
+            helm repo update
+            helm upgrade --install cert-manager jetstack/cert-manager \
+              --namespace cert-manager \
+              --create-namespace \
+              --set installCRDs=true \
+              --wait --timeout 5m
+          fi
+
+      - name: Create ClusterIssuer
+        run: |
+          cat <<EOF | kubectl apply -f -
+          apiVersion: cert-manager.io/v1
+          kind: ClusterIssuer
+          metadata:
+            name: letsencrypt-prod
+          spec:
+            acme:
+              email: pascariucosmin93@gmail.com
+              server: https://acme-v02.api.letsencrypt.org/directory
+              privateKeySecretRef:
+                name: letsencrypt-prod
+              solvers:
+              - http01:
+                  ingress:
+                    class: nginx
+          EOF
+
+      - name: Install NGINX Ingress Controller
+        run: |
+          if ! kubectl get ns ingress-nginx &>/dev/null; then
+            helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+            helm repo update
+            helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+              --namespace ingress-nginx \
+              --create-namespace \
+              --set controller.service.type=LoadBalancer \
+              --set controller.publishService.enabled=true \
+              --set controller.service.externalTrafficPolicy=Local \
+              --set controller.metrics.enabled=true \
+              --set controller.metrics.serviceMonitor.enabled=true \
+              --set controller.metrics.serviceMonitor.namespace=monitoring \
+              --set controller.metrics.serviceMonitor.additionalLabels.release=prometheus \
+              --set controller.autoscaling.enabled=true \
+              --set controller.autoscaling.minReplicas=1 \
+              --set controller.autoscaling.maxReplicas=5 \
+              --set controller.autoscaling.targetCPUUtilizationPercentage=90 \
+              --set controller.podAnnotations."prometheus\.io/scrape"="true" \
+              --set controller.podAnnotations."prometheus\.io/port"="10254" \
+             --set-string controller.config.log-format-escape-json=true \
+              --set-string controller.config.log-format-upstream='{"time":"$time_iso8601","host":"$host","client_ip":"$proxy_add_x_forwarded_for","request":"$request","status":$status,"user_agent":"$http_user_agent"}' \
+              --wait --timeout 10m
+          fi
+
+
+      - name: Ensure concedii namespace exists
+        run: |
+          kubectl get ns concedii >/dev/null 2>&1 || \
+          kubectl create ns concedii
+
+      - name: Create App Secrets
+        run: |
+          kubectl create secret generic concedii-secrets \
+            --namespace concedii \
+            --from-literal=MYSQL_HOST=${{ secrets.MYSQL_HOST }} \
+            --from-literal=MYSQL_PORT=${{ secrets.MYSQL_PORT }} \
+            --from-literal=MYSQL_USER=${{ secrets.MYSQL_USER }} \
+            --from-literal=MYSQL_PASSWORD=${{ secrets.MYSQL_PASSWORD }} \
+            --from-literal=MYSQL_DATABASE=${{ secrets.MYSQL_DATABASE }} \
+            --from-literal=DISCORD_WEBHOOK=${{ secrets.DISCORD_WEBHOOK }} \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create ACR Secret
+        run: |
+          kubectl create secret docker-registry acr-secret \
+            --docker-server=${{ secrets.AZURE_REGISTRY }} \
+            --docker-username=${{ secrets.AZURE_REGISTRY_USERNAME }} \
+            --docker-password=${{ secrets.AZURE_REGISTRY_PASSWORD }} \
+            --docker-email=pascariucosmin93@gmail.com \
+            --namespace concedii \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+
+
+
+
+      - name: Deploy application with Helm
+        run: |
+          helm upgrade --install concedii ./concedii-chart \
+            --namespace concedii \
+            --create-namespace \
+            --set backend.image=${{ secrets.AZURE_REGISTRY }}/concedii-backend \
+            --set backend.tag=${SHORT_SHA} \
+            --set frontend.image=${{ secrets.AZURE_REGISTRY }}/concedii-frontend \
+            --set frontend.tag=${SHORT_SHA} \
+            --set ingress.enabled=true \
+            --set ingress.className=nginx \
+            --set ingress.issuer=letsencrypt-prod \
+            --set ingress.tlsSecret=concedii-tls \
+            --set ingress.host=cosmin-concedii.bench.az.am-isd.com \
+            --wait --timeout 5m

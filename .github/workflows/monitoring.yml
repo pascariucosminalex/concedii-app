@@ -1,0 +1,186 @@
+name: Deploy Monitoring Stack
+
+on:
+  workflow_dispatch:        # permite rulare manuală din UI
+  workflow_run:
+    workflows: ["Build, Push and Deploy"]
+    types:
+      - completed
+
+jobs:
+  deploy-monitoring:
+    runs-on: docker-host
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
+          kubectl config current-context
+          kubectl get nodes
+
+      - name: Ensure monitoring namespace exists
+        run: |
+          kubectl get ns monitoring >/dev/null 2>&1 || kubectl create ns monitoring
+
+
+      - name: Install/Upgrade Prometheus
+        shell: bash
+        run: |
+          echo "🚀 Ensuring Prometheus is installed/upgraded..."
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm repo update
+
+          # ✅ Creează sau actualizează secretul cu scrape configs
+          echo "📦 Creating or updating additional scrape configs secret..."
+          kubectl create secret generic additional-scrape-configs \
+            --from-file=additional-scrape-configs.yaml=docs/monitoring/additional-scrape-configs.yaml \
+            -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+
+          # ✅ Instalează sau actualizează Prometheus și leagă-l de secretul creat
+          helm upgrade --install prometheus prometheus-community/kube-prometheus-stack \
+            --namespace monitoring --create-namespace \
+            --set grafana.enabled=false \
+            --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false \
+            --set prometheus.prometheusSpec.serviceMonitorSelector.matchLabels.release=prometheus \
+            --set prometheus.service.type=ClusterIP \
+            --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.accessModes[0]=ReadWriteOnce \
+            --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage=20Gi \
+            --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName=managed-csi \
+            --set prometheus.prometheusSpec.retention=15d \
+            --set prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.metadata.annotations."helm\.sh/resource-policy"=delete \
+            --set prometheus.prometheusSpec.additionalScrapeConfigs.name=additional-scrape-configs \
+            --set prometheus.prometheusSpec.additionalScrapeConfigs.key=additional-scrape-configs.yaml \
+            --wait --timeout 10m
+
+          echo "✅ Prometheus installed/upgraded and linked to external scrape configs!"
+      
+      - name: Force Prometheus to use external scrape configs
+        run: |
+          echo "🔧 Forcing Prometheus CRD to use custom additional-scrape-configs secret..."
+          kubectl patch prometheus prometheus-kube-prometheus-prometheus -n monitoring \
+            --type merge \
+            -p '{"spec":{"additionalScrapeConfigs":{"name":"additional-scrape-configs","key":"additional-scrape-configs.yaml"}}}'
+
+
+      # Deploy ServiceMonitor for concedii-backend
+      # --------------------------------------------------------
+      - name: Deploy concedii-backend ServiceMonitor
+        run: |
+          echo "🚀 Creating ServiceMonitor for concedii-backend..."
+          cat <<'EOF' | kubectl apply -f -
+          apiVersion: monitoring.coreos.com/v1
+          kind: ServiceMonitor
+          metadata:
+            name: concedii-backend-monitor
+            namespace: monitoring
+            labels:
+              release: prometheus
+          spec:
+            selector:
+              matchLabels:
+                app: backend
+            namespaceSelector:
+              matchNames:
+                - concedii
+            endpoints:
+              - port: http
+                path: /metrics
+                interval: 15s
+                scrapeTimeout: 5s
+          EOF
+          echo "✅ ServiceMonitor concedii-backend created or updated."
+
+
+      # --------------------------------------------------------
+      # Install Loki (skip if exists)
+      # --------------------------------------------------------
+      - name: Install Loki
+        run: |
+          if helm status loki -n monitoring >/dev/null 2>&1; then
+            echo "✅ Loki release already exists. Skipping..."
+          else
+            echo "🚀 Installing Loki..."
+            helm repo add grafana https://grafana.github.io/helm-charts
+            helm repo update
+            helm upgrade --install loki grafana/loki-stack \
+              --namespace monitoring \
+              --set grafana.enabled=false \
+              --set prometheus.enabled=false \
+              --wait --timeout 5m
+          fi
+
+      # --------------------------------------------------------
+      # Install Grafana (skip if exists)
+      # --------------------------------------------------------
+      - name: Install Grafana (persistent)
+        run: |
+          if helm status grafana -n monitoring >/dev/null 2>&1; then
+            echo "✅ Grafana release already exists. Skipping..."
+          else
+            echo "🚀 Installing Grafana..."
+            helm upgrade --install grafana grafana/grafana \
+              --namespace monitoring \
+              --set persistence.enabled=true \
+              --set persistence.size=10Gi \
+              --set persistence.storageClassName=managed-csi \
+              --set adminUser=admin \
+              --set adminPassword=${{ secrets.GRAFANA_ADMIN_PASSWORD }} \
+              --set service.type=ClusterIP \
+              --set ingress.enabled=true \
+              --set ingress.ingressClassName=nginx \
+              --set-string ingress.annotations."nginx\.ingress\.kubernetes\.io/whitelist-source-range"="128.77.15.19/32,10.0.0.0/8" \
+              --set-string ingress.annotations."cert-manager\.io/cluster-issuer"="letsencrypt-prod" \
+              --set-string ingress.annotations."nginx\.ingress\.kubernetes\.io/force-ssl-redirect"="true" \
+              --set ingress.hosts[0]="${{ secrets.DOMAIN_NAME }}" \
+              --set ingress.tls[0].hosts[0]="${{ secrets.DOMAIN_NAME }}" \
+              --set ingress.tls[0].secretName="grafana-tls" \
+              --set datasources."datasources\.yaml".apiVersion=1 \
+              --set datasources."datasources\.yaml".datasources[0].name="Prometheus" \
+              --set datasources."datasources\.yaml".datasources[0].type="prometheus" \
+              --set datasources."datasources\.yaml".datasources[0].url="http://prometheus-operated.monitoring.svc:9090" \
+              --set datasources."datasources\.yaml".datasources[0].access="proxy" \
+              --set datasources."datasources\.yaml".datasources[0].isDefault=true \
+              --set datasources."datasources\.yaml".datasources[1].name="Loki" \
+              --set datasources."datasources\.yaml".datasources[1].type="loki" \
+              --set datasources."datasources\.yaml".datasources[1].url="http://loki.monitoring.svc:3100" \
+              --set datasources."datasources\.yaml".datasources[1].access="proxy" \
+              --wait --timeout 10m
+          fi
+      # --------------------------------------------------------
+      # Install Blackbox Exporter (skip if exists)
+      # --------------------------------------------------------
+      - name: Install Blackbox Exporter
+        run: |
+          if helm status blackbox-exporter -n monitoring >/dev/null 2>&1; then
+            echo "✅ Blackbox Exporter already exists. Skipping..."
+          else
+            echo "🚀 Installing Blackbox Exporter..."
+            helm upgrade --install blackbox-exporter prometheus-community/prometheus-blackbox-exporter \
+              --namespace monitoring \
+              --set serviceMonitor.enabled=true \
+              --set serviceMonitor.additionalLabels.release=prometheus \
+              --set ingress.enabled=true \
+              --set ingress.ingressClassName=nginx \
+              --set ingress.hosts[0].host="blackbox.${{ secrets.DOMAIN_NAME }}" \
+              --set ingress.hosts[0].paths[0].path="/" \
+              --set ingress.hosts[0].paths[0].pathType=Prefix \
+              --set ingress.tls[0].hosts[0]="blackbox.${{ secrets.DOMAIN_NAME }}" \
+              --set ingress.tls[0].secretName="blackbox-tls" \
+              --wait --timeout 5m
+          fi
+
+      # --------------------------------------------------------
+      # Output
+      # --------------------------------------------------------
+      - name: Display endpoints
+        run: |
+          echo "✅ Monitoring stack deployed successfully!"
+          echo "Grafana: https://${{ secrets.DOMAIN_NAME }}"
+          echo "Blackbox: https://blackbox.${{ secrets.DOMAIN_NAME }}"
+          echo "User: admin"
+          echo "Password: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}"
+     
