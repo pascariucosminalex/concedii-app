@@ -122,3 +122,17 @@ kube-prometheus-stack:
         name: external-scrape-config
         key: additional-scrape-configs.yaml
         optional: false
+
+# Blackbox SSL probe configuration
+blackbox:
+  enabled: true
+  namespace: monitoring
+  service:
+    name: blackbox-exporter-prometheus-blackbox-exporter
+    port: 9115
+    portName: http
+  module: http_2xx
+  targets:
+    - https://cosmin-concedii.bench.az.am-isd.com
+  scrapeInterval: 1m
+  releaseLabel: prometheus
