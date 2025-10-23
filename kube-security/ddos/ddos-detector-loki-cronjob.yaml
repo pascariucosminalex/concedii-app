@@ -18,7 +18,7 @@ spec:
             - name: regcred
           containers:
             - name: ddos-detector
-              image: cosminregistrydev.azurecr.io/ddos-detector-loki:20251014-v5.3
+              image: cosminregistrydev.azurecr.io/kube-security-ddos:1b262e
               imagePullPolicy: IfNotPresent
               args:
                 - --loki-url=http://loki.monitoring.svc:3100

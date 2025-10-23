@@ -1,0 +1,74 @@
+{{ define "GeneralAlerts" -}}
+
+{{/* === Cereri de concediu pending === */}}
+{{ if eq .CommonLabels.alertname "Cererile de concediu pending" }}
+  {{ if eq .Status "firing" }}
+🚨 **Cereri de concediu în așteptare** 🚨  
+📋 Număr cereri: {{ printf "%.0f" (index (index .Alerts 0).Values "A") }}
+  {{ else }}
+✅ Nu mai există cereri de concediu în așteptare
+  {{ end }}
+
+{{/* === Volume Space Usage === */}}
+{{ else if eq .CommonLabels.alertname "Volume Space Usage" }}
+  {{ range .Alerts }}
+    {{ if eq .Status "firing" }}
+⚠️ **Utilizare PV ridicată** ⚠️  
+- PV: {{ .Labels.persistentvolumeclaim }} (ns: {{ .Labels.namespace }})  
+- Utilizare: {{ printf "%v" (index .Values "A") }}%
+    {{ else }}
+✅ Utilizarea PV pentru {{ .Labels.persistentvolumeclaim }} a revenit sub 80%
+    {{ end }}
+  {{ end }}
+
+{{/* === Disk Space Usage === */}}
+{{ else if eq .CommonLabels.alertname "Disk Space Usage" }}
+  {{ range .Alerts }}
+    {{ if eq .Status "firing" }}
+🚨 **Spațiu pe disc aproape plin!** 🚨  
+💾 Instanță: {{ .Labels.instance }}  
+📊 Utilizare: {{ printf "%.1f" (index .Values "A") }}%  
+📍 Mountpoint: {{ .Labels.mountpoint }}  
+Recomandare: Curăță fișierele inutile sau extinde volumul.
+    {{ else }}
+✅ Spațiul pe disc pe {{ .Labels.instance }} a revenit sub 80%.
+    {{ end }}
+  {{ end }}
+
+{{/* === Trafic === */}}
+{{ else if eq .CommonLabels.alertname "trafic" }}
+  {{ range .Alerts }}
+    {{ if eq .Status "firing" }}
+🚨 **Trafic mare detectat!** 🚨  
+🌐 IP: {{ .Labels.client_ip }}  
+📈 Număr cereri (ultimele 5m): {{ printf "%v" (index .Values "A") }}
+    {{ else }}
+✅ Traficul de pe IP-ul {{ .Labels.client_ip }} a revenit la normal
+    {{ end }}
+  {{ end }}
+
+{{/* === MySQL Down === */}}
+{{ else if eq .CommonLabels.alertname "MySQL Uptime" }}
+  {{ range .Alerts }}
+    {{ if eq .Status "firing" }}
+🚨 **MySQL este DOWN!** 🚨  
+💾 Instanță: {{ .Labels.instance }}  
+❌ Prometheus nu mai primește metrica `mysql_global_status_uptime`.
+    {{ else }}
+✅ MySQL este UP și funcționează normal
+    {{ end }}
+  {{ end }}
+
+{{/* === Alte alerte === */}}
+{{ else }}
+  {{ range .Alerts }}
+    {{ if eq .Status "firing" }}
+🚨 Alertă: {{ .Labels.alertname }}  
+📄 Detalii: {{ or .Annotations.summary .Annotations.description "Nicio descriere disponibilă" }}
+    {{ else }}
+✅ Alertă rezolvată: {{ .Labels.alertname }}
+    {{ end }}
+  {{ end }}
+{{ end }}
+
+{{- end }}

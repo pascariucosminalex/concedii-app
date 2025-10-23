@@ -30,7 +30,12 @@ const LEAVE_REASON_MAP = LEAVE_REASON_OPTIONS.reduce((acc, item) => {
 }, {});
 
 // Centralize API base path for flexibility (Ingress or separate host)
-const BASE_API = '/api';
+// Build absolute API base to avoid relative path issues under subpaths
+const BASE_API = (function() {
+  const base = '/api';
+  // If app is served under a subpath, ensure we always hit absolute path
+  return window.location.origin + base;
+})();
 
 let currentUser = null;
 let currentBalance = { zile_normale: 0, zile_speciale: 0, allowances: {} };
@@ -317,7 +322,7 @@ async function adminLogin() {
 
 // --- USER ---
 async function loadBalance() {
-  const r = await fetch(`${BASE_API}/balance/${currentUser.user_id}`);
+  const r = await fetch(`${BASE_API}/balance/${encodeURIComponent(currentUser.user_id)}`);
   const d = await r.json();
   currentBalance = {
     zile_normale: d.zile_normale ?? 0,
@@ -340,17 +345,38 @@ async function loadBalance() {
 }
 
 async function loadMyLeaves() {
-  const r = await fetch(`${BASE_API}/leaves/${currentUser.user_id}`);
+  const r = await fetch(`${BASE_API}/leaves/${encodeURIComponent(currentUser.user_id)}`);
   const d = await r.json();
-  const list = document.getElementById("myLeaves");
+  let list = document.getElementById("myLeaves");
+  if (!list) {
+    // Fallback: creează containerul dacă lipsește
+    const wrapper = document.querySelector(".leave-list-wrapper") || document.getElementById("userPanel");
+    list = document.createElement("ul");
+    list.id = "myLeaves";
+    list.className = "list-group";
+    if (wrapper) wrapper.appendChild(list);
+    else document.body.appendChild(list);
+  }
   list.innerHTML = "";
+  if (!Array.isArray(d) || d.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "list-group-item text-muted";
+    empty.textContent = "Nu ai cereri de concediu.";
+    list.appendChild(empty);
+    console.debug("loadMyLeaves: 0 items");
+    return;
+  }
+  console.debug(`loadMyLeaves: ${d.length} items`);
   d.forEach(l => {
     const li = document.createElement("li");
-    li.className = "list-group-item";
+    li.className = "list-group-item d-flex justify-content-between align-items-start gap-2";
+    const badgeClass = l.status && l.status.toLowerCase() === 'approved' ? 'success' : (l.status && l.status.toLowerCase() === 'rejected' ? 'danger' : 'warning');
     li.innerHTML = `
-      <div><strong>${l.start} → ${l.end}</strong></div>
-      <div class="small text-muted">Tip: ${l.type} • Motiv: ${l.reason || 'n/a'} • ${l.days} zile</div>
-      <div class="badge bg-${l.status === 'approved' ? 'success' : l.status === 'rejected' ? 'danger' : 'warning'} text-uppercase">${l.status}</div>
+      <div>
+        <div><strong>${l.start} → ${l.end}</strong></div>
+        <div class="small text-muted">Tip: ${l.type} • Motiv: ${l.reason || 'n/a'} • ${l.days} zile</div>
+      </div>
+      <span class="badge bg-${badgeClass} align-self-center text-uppercase">${l.status}</span>
     `;
     list.appendChild(li);
   });
@@ -381,7 +407,7 @@ async function newLeave() {
     return;
   }
 
-  const res = await fetch("/api/leave", {
+  const res = await fetch(`${BASE_API}/leave`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -407,11 +433,27 @@ async function newLeave() {
 // --- ADMIN ---
 async function loadAllLeaves() {
   ensureBulkControls();
-  const r = await fetch("/api/admin/leaves");
+  const r = await fetch(`${BASE_API}/admin/leaves`);
   const d = await r.json();
-  const list = document.getElementById("allLeaves") || document.getElementById("adminLeaves");
-  if (!list) return;
+  let list = document.getElementById("allLeaves") || document.getElementById("adminLeaves");
+  if (!list) {
+    // Fallback: creează containerul dacă lipsește
+    const card = document.querySelector("#adminApp .card") || document.getElementById("adminPanel") || document.body;
+    list = document.createElement("div");
+    list.id = "allLeaves";
+    list.className = "list-group mt-3";
+    card.appendChild(list);
+  }
   list.innerHTML = "";
+  if (!Array.isArray(d) || d.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "list-group-item text-muted text-center";
+    empty.textContent = "Nu există cereri în așteptare.";
+    list.appendChild(empty);
+    console.debug("loadAllLeaves: 0 items");
+    return;
+  }
+  console.debug(`loadAllLeaves: ${d.length} items`);
   d.forEach(l => {
     const div = document.createElement("div");
     div.className = "list-group-item d-flex justify-content-between align-items-center";
@@ -426,7 +468,7 @@ async function loadAllLeaves() {
 }
 
 async function updateLeave(id, action) {
-  await fetch(`/api/admin/leaves/${id}/${action}`, { method: "POST" });
+  await fetch(`${BASE_API}/admin/leaves/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { method: "POST" });
   loadAllLeaves();
 }
 

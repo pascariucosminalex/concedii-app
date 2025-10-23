@@ -19,7 +19,7 @@ spec:
             - name: regcred
           containers:
             - name: cleanup
-              image: cosminregistrydev.azurecr.io/ddos-detector-cleanup:20251014-v5.1
+              image: cosminregistrydev.azurecr.io/kube-security-clean-ip:1b262e
               imagePullPolicy: IfNotPresent
               env:
                 - name: DISCORD_WEBHOOK

@@ -38,6 +38,10 @@ spec:
                 name: {{ .Values.backend.secretName }}
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
+          {{- if .Values.backend.probes.startup }}
+          startupProbe:
+            {{- toYaml .Values.backend.probes.startup | nindent 12 }}
+          {{- end }}
           livenessProbe:
             {{- toYaml .Values.backend.probes.liveness | nindent 12 }}
           readinessProbe:

@@ -242,7 +242,8 @@ def password_reset_request():
 
         base_url = os.getenv("FRONTEND_BASE_URL") or os.getenv("PUBLIC_BASE_URL") or request.host_url.rstrip("/")
         reset_link = f"{base_url.rstrip('/')}/reset.html?token={token}"
-        send_discord_link("🔐 Resetare parolă", reset_link)
+        # Trimitere critică: livrează linkul chiar dacă notificările sunt oprite
+        send_discord_link("🔐 Resetare parolă", reset_link, critical=True)
 
     conn.close()
     # Opțional, întoarce linkul în răspuns dacă este permis explicit prin env
@@ -355,16 +356,24 @@ def new_leave():
 
     return jsonify({"msg": "Cerere trimisă!"})
 
-@app.get("/leaves/<int:user_id>")
+@api.get("/leaves/<int:user_id>")
 def my_leaves(user_id):
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
-    cur.execute("SELECT * FROM leaves WHERE user_id=%s ORDER BY id DESC", (user_id,))
+    # Return user's leaves with pending first, then the rest, newest first
+    cur.execute(
+        """
+        SELECT * FROM leaves
+        WHERE user_id=%s
+        ORDER BY (LOWER(status)='pending') DESC, id DESC
+        """,
+        (user_id,)
+    )
     rows = cur.fetchall()
     conn.close()
     return jsonify(rows or [])
 
-@app.get("/balance/<int:user_id>")
+@api.get("/balance/<int:user_id>")
 def balance(user_id):
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
@@ -397,14 +406,14 @@ def balance(user_id):
 # ---------------------------
 # Admin endpoints
 # ---------------------------
-@app.get("/admin/notifications/discord")
+@api.get("/admin/notifications/discord")
 def get_discord_notifications_state():
     enabled = get_bool_setting(DISCORD_NOTIFICATIONS_SETTING, True)
     set_notifications_muted(not enabled)
     return jsonify({"enabled": enabled})
 
 
-@app.post("/admin/notifications/discord")
+@api.post("/admin/notifications/discord")
 def set_discord_notifications_state():
     data = request.get_json(silent=True) or {}
     if "enabled" not in data:
@@ -417,7 +426,7 @@ def set_discord_notifications_state():
     return jsonify({"enabled": enabled})
 
 
-@app.get("/admin/leaves")
+@api.get("/admin/leaves")
 def admin_leaves_compat():
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
@@ -425,14 +434,14 @@ def admin_leaves_compat():
         SELECT l.id, u.name, u.email, u.department, l.start, l.end, l.type, l.reason, l.days, l.status
         FROM leaves l
         JOIN users u ON u.id = l.user_id
-        WHERE l.status = 'pending'
+        WHERE LOWER(l.status) = 'pending'
         ORDER BY l.id DESC
     """)
     rows = cur.fetchall()
     conn.close()
     return jsonify(rows or [])
 
-@app.get("/admin/leaves/all")
+@api.get("/admin/leaves/all")
 def all_leaves():
     conn = get_conn()
     cur = conn.cursor(dictionary=True)
@@ -543,7 +552,7 @@ def bulk_update_leaves():
         SELECT l.id, l.user_id, l.days, l.type, l.reason, l.start, l.end, l.status,
                u.name, u.email, u.department, u.zile_normale, u.zile_speciale
         FROM leaves l JOIN users u ON u.id=l.user_id
-        WHERE l.status = 'pending'
+        WHERE LOWER(l.status) = 'pending'
         ORDER BY l.id ASC
     """)
     leaves = cur.fetchall()
