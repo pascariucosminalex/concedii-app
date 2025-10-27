@@ -371,10 +371,13 @@ async function loadMyLeaves() {
     const li = document.createElement("li");
     li.className = "list-group-item d-flex justify-content-between align-items-start gap-2";
     const badgeClass = l.status && l.status.toLowerCase() === 'approved' ? 'success' : (l.status && l.status.toLowerCase() === 'rejected' ? 'danger' : 'warning');
+    const submitted = l.created_at ? new Date(l.created_at) : null;
+    const submittedRo = submitted ? submitted.toLocaleString('ro-RO', { hour12: false }) : null;
     li.innerHTML = `
       <div>
         <div><strong>${l.start} → ${l.end}</strong></div>
         <div class="small text-muted">Tip: ${l.type} • Motiv: ${l.reason || 'n/a'} • ${l.days} zile</div>
+        ${submittedRo ? `<div class="small">Trimis la: ${submittedRo}</div>` : ''}
       </div>
       <span class="badge bg-${badgeClass} align-self-center text-uppercase">${l.status}</span>
     `;

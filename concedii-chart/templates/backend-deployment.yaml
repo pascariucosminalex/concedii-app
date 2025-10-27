@@ -8,10 +8,7 @@ spec:
   replicas: {{ .Values.backend.replicaCount }}
   {{- end }}
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    {{- toYaml .Values.backend.strategy | nindent 4 }}
   selector:
     matchLabels:
       app: {{ .Values.backend.selectorLabel }}

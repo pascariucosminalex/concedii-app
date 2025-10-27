@@ -135,7 +135,7 @@ if os.environ.get("UNIT_TESTING") != "1":
             except Exception:
                 pass
 
-    # Start metrics refresher regardless of init_db outcome when metrics primary
+    # Start metrics refresher only on primary metrics pod
     if METRICS_PRIMARY:
         try:
             start_metrics_refresher()
@@ -479,9 +479,22 @@ def _process_leave_action(conn, leave, action):
         leave["zile_normale"] = remaining_normal
         leave["zile_speciale"] = remaining_special
         leaves_approved_total.inc()
+        # event counter per email for 24h windows
+        try:
+            from monitoring import leaves_approved_events_total
+            if leave.get("email"):
+                leaves_approved_events_total.labels(email=leave["email"]).inc()
+        except Exception:
+            pass
         status_msg = "✅ APROBATĂ"
     else:
         leaves_rejected_total.inc()
+        try:
+            from monitoring import leaves_rejected_events_total
+            if leave.get("email"):
+                leaves_rejected_events_total.labels(email=leave["email"]).inc()
+        except Exception:
+            pass
         status_msg = "❌ RESPINSĂ"
 
     with conn.cursor() as cur:

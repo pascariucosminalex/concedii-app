@@ -30,6 +30,17 @@ leaves_approved_total = Counter(
 leaves_rejected_total = Counter(
     "leaves_rejected_total", "Numar total concedii respinse"
 )
+# Evenimente pe utilizator (pentru ferestre de timp)
+leaves_approved_events_total = Counter(
+    "leaves_approved_events_total",
+    "Evenimente de aprobare (counter) per utilizator",
+    ["email"],
+)
+leaves_rejected_events_total = Counter(
+    "leaves_rejected_events_total",
+    "Evenimente de respingere (counter) per utilizator",
+    ["email"],
+)
 approved_leaves_total_gauge = Gauge(
     "approved_leaves_total", "Numar total de cereri aprobate"
 )
@@ -50,6 +61,18 @@ pending_leaves_total = Gauge(
 pending_leaves_by_user = Gauge(
     "pending_leaves_by_user",
     "Numar cereri de concediu in pending pe utilizator",
+    ["user_id", "email"],
+)
+
+# Per-user totals from DB (stable gauges)
+approved_leaves_by_user_total = Gauge(
+    "approved_leaves_by_user_total",
+    "Numar total de cereri aprobate per utilizator (din DB)",
+    ["user_id", "email"],
+)
+rejected_leaves_by_user_total = Gauge(
+    "rejected_leaves_by_user_total",
+    "Numar total de cereri respinse per utilizator (din DB)",
     ["user_id", "email"],
 )
 

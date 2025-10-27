@@ -8,10 +8,7 @@ spec:
   replicas: {{ default 2 .Values.frontend.replicaCount }}
   {{- end }}
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    {{- toYaml .Values.frontend.strategy | nindent 4 }}
   selector:
     matchLabels:
       app: frontend
@@ -36,10 +33,14 @@ spec:
               path: /
               port: {{ .Values.frontend.port }}
             initialDelaySeconds: 10
-            periodSeconds: 180
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /
               port: {{ .Values.frontend.port }}
             initialDelaySeconds: 5
-            periodSeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
