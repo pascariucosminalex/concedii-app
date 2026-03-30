@@ -2,7 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: frontend-restrict-basic
-  namespace: concedii
+  namespace: employee-leave
 spec:
   podSelector:
     matchLabels:
@@ -32,11 +32,11 @@ spec:
         - protocol: TCP
           port: 53
 
-    # 🔹 Permite comunicare către backend (intern în namespace concedii)
+    # Allow communication to the backend inside the employee-leave namespace.
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: concedii
+              kubernetes.io/metadata.name: employee-leave
           podSelector:
             matchLabels:
               app: backend

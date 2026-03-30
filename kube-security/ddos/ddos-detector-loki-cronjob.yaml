@@ -25,7 +25,7 @@ spec:
                 - --loki-namespace=ingress-nginx
                 - --duration=120
                 - --threshold=500
-                - --filter-host=cosmin-concedii.bench.az.am-isd.com
+                - --filter-host=cosmin-employee-leave.bench.az.am-isd.com
                 - --apply
                 - --discord-webhook=https://discord.com/api/webhooks/1427216317789765663/JXiAca8FiNTGtRWhv62Me7TDptZKwBUYkmESlKBCC8FdHz0VIH2xg3HSX05JSMBrbfeB
           restartPolicy: OnFailure

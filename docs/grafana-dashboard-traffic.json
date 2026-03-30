@@ -1,8 +1,8 @@
 {
   "id": null,
-  "uid": "concedii-traffic-overview",
-  "title": "Concedii - Traffic & Metrics",
-  "tags": ["concedii", "traffic", "prometheus"],
+  "uid": "employee-leave-traffic-overview",
+  "title": "Leave - Traffic & Metrics",
+  "tags": ["employee-leave", "traffic", "prometheus"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
@@ -123,4 +123,3 @@
     }
   ]
 }
-

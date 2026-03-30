@@ -27,10 +27,13 @@ _LAST_REFRESH_MONO = 0.0
 _REFRESH_INTERVAL_SECONDS = 0.0
 
 
-def init_notificare(webhook_url: str | None):
-    """Permite setarea explicită a webhook-ului din cod."""
+def init_notifications(webhook_url: str | None):
+    """Allow setting the webhook explicitly from code."""
     global _OVERRIDE_WEBHOOK
     _OVERRIDE_WEBHOOK = webhook_url
+
+
+init_notificare = init_notifications
 
 
 def _current_webhook() -> str | None:
@@ -38,7 +41,7 @@ def _current_webhook() -> str | None:
 
 
 def set_notifications_muted(muted: bool) -> None:
-    """Controlează livrarea notificărilor Discord dinamic."""
+    """Control Discord notification delivery dynamically."""
     global _NOTIFICATIONS_MUTED, _LAST_REFRESH_MONO
     _NOTIFICATIONS_MUTED = bool(muted)
     _LAST_REFRESH_MONO = 0.0
@@ -65,28 +68,28 @@ def _refresh_notifications_state(force: bool = False) -> None:
     try:
         enabled = get_bool_setting("discord_notifications_enabled", True)
     except Exception as exc:  # pragma: no cover - defensive logging
-        LOGGER.error("Nu pot actualiza statusul notificărilor Discord: %s", exc)
+        LOGGER.error("Could not refresh the Discord notification state: %s", exc)
         return
 
     _NOTIFICATIONS_MUTED = not enabled
 
 
 def send_discord(msg: str, *, critical: bool = False):
-    """Trimite notificare pe Discord folosind webhook-ul configurat.
+    """Send a Discord notification using the configured webhook.
 
-    Dacă `critical` este True, mesajul se trimite chiar dacă notificările
-    sunt dezactivate (muted). Folosit pentru fluxuri critice precum resetarea parolei.
+    When `critical` is True, the message is sent even if notifications are muted.
+    This is used for critical flows such as password reset.
     """
     _refresh_notifications_state()
     webhook = _current_webhook()
 
     if _NOTIFICATIONS_MUTED and not critical:
-        LOGGER.debug("Discord notifications muted – mesaj ignorat")
+        LOGGER.debug("Discord notifications are muted; skipping message")
         return
 
     if not webhook:
         if not UNIT_TESTING:
-            LOGGER.warning("Discord webhook nu este configurat")
+            LOGGER.warning("Discord webhook is not configured")
         return
 
     try:
@@ -100,20 +103,21 @@ def send_discord(msg: str, *, critical: bool = False):
 
 
 def send_discord_link(title: str, url: str, *, critical: bool = False):
-    """Trimite un mesaj cu link clicabil către Discord.
+    """Send a clickable link to Discord.
 
-    Dacă `critical` este True, ocolește muting-ul notificărilor.
+    When `critical` is True, muting is bypassed.
     """
     content = f"{title}: {url}"
     return send_discord(content, critical=critical)
 
 
 if not UNIT_TESTING and not _current_webhook():
-    sys.stderr.write("❌ ERROR: Lipsește variabila de mediu DISCORD_WEBHOOK\n")
+    sys.stderr.write("❌ ERROR: Missing DISCORD_WEBHOOK environment variable\n")
     sys.exit(1)
 
 
 __all__ = [
+    "init_notifications",
     "init_notificare",
     "send_discord",
     "send_discord_link",

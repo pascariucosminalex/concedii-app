@@ -6,129 +6,129 @@ from prometheus_client import Counter, Gauge, Histogram
 # ===========================
 def setup_metrics(app):
     metrics = PrometheusMetrics(app)
-    metrics.info("concedii_app", "Aplicatie concedii monitorizata", version="1.0.0")
+    metrics.info("leave_app", "Leave management application metrics", version="1.0.0")
     return metrics
 
 
 # ===========================
-# Metrici definite
+# Defined metrics
 # ===========================
 
-# 🔢 Counters
+# Counters
 leaves_submitted_total = Counter(
-    "leaves_submitted_total", "Numar total cereri concedii trimise"
+    "leaves_submitted_total", "Total submitted leave requests"
 )
 logins_success_total = Counter(
-    "logins_success_total", "Numar total logari reusite"
+    "logins_success_total", "Total successful logins"
 )
 logins_failed_total = Counter(
-    "logins_failed_total", "Numar total logari esuate"
+    "logins_failed_total", "Total failed logins"
 )
 leaves_approved_total = Counter(
-    "leaves_approved_total", "Numar total concedii aprobate"
+    "leaves_approved_total", "Total approved leave requests"
 )
 leaves_rejected_total = Counter(
-    "leaves_rejected_total", "Numar total concedii respinse"
+    "leaves_rejected_total", "Total rejected leave requests"
 )
-# Evenimente pe utilizator (pentru ferestre de timp)
+# Per-user events for time-window analysis
 leaves_approved_events_total = Counter(
     "leaves_approved_events_total",
-    "Evenimente de aprobare (counter) per utilizator",
+    "Approval events per user",
     ["email"],
 )
 leaves_rejected_events_total = Counter(
     "leaves_rejected_events_total",
-    "Evenimente de respingere (counter) per utilizator",
+    "Rejection events per user",
     ["email"],
 )
 approved_leaves_total_gauge = Gauge(
-    "approved_leaves_total", "Numar total de cereri aprobate"
+    "approved_leaves_total", "Total approved requests"
 )
 rejected_leaves_total_gauge = Gauge(
-    "rejected_leaves_total", "Numar total de cereri respinse"
+    "rejected_leaves_total", "Total rejected requests"
 )
 
-# 📊 Gauges
+# Gauges
 users_total = Gauge(
-    "users_total", "Numar total de utilizatori inregistrati"
+    "users_total", "Total registered users"
 )
 active_leaves = Gauge(
-    "active_leaves", "Numar cereri de concedii aflate in pending"
+    "active_leaves", "Number of leave requests currently pending"
 )
 pending_leaves_total = Gauge(
-    "pending_leaves_total", "Numar total de cereri de concediu in pending"
+    "pending_leaves_total", "Total pending leave requests"
 )
 pending_leaves_by_user = Gauge(
     "pending_leaves_by_user",
-    "Numar cereri de concediu in pending pe utilizator",
+    "Pending leave requests by user",
     ["user_id", "email"],
 )
 
 # Per-user totals from DB (stable gauges)
 approved_leaves_by_user_total = Gauge(
     "approved_leaves_by_user_total",
-    "Numar total de cereri aprobate per utilizator (din DB)",
+    "Total approved requests per user from the database",
     ["user_id", "email"],
 )
 rejected_leaves_by_user_total = Gauge(
     "rejected_leaves_by_user_total",
-    "Numar total de cereri respinse per utilizator (din DB)",
+    "Total rejected requests per user from the database",
     ["user_id", "email"],
 )
 
-# ⏱️ Histograme
+# Histograms
 db_query_latency = Histogram(
-    "db_query_latency_seconds", "Latenta interogarilor MySQL"
+    "db_query_latency_seconds", "MySQL query latency"
 )
 request_processing_latency = Histogram(
     "request_processing_latency_seconds",
-    "Timp de procesare per endpoint",
+    "Request processing time per endpoint",
     ["endpoint", "method"]
 )
 
 
-# Incercari de inregistrare esuate (email duplicat etc.)
+# Failed registration attempts (duplicate email, etc.)
 failed_registrations_total = Counter(
     "failed_registrations_total",
-    "Numar incercari de inregistrare esuate"
+    "Total failed registration attempts"
 )
 
-# Erori de autentificare (token invalid, acces respins)
+# Authentication errors (invalid token, denied access)
 auth_errors_total = Counter(
     "auth_errors_total",
-    "Numar erori de autentificare"
+    "Total authentication errors"
 )
 
-# Erori SQL
+# SQL errors
 db_query_errors_total = Counter(
     "db_query_errors_total",
-    "Numar erori SQL la interogari"
+    "Total SQL query errors"
 )
 
-# Conexiuni active la MySQL
+# Active MySQL connections
 db_connections_active = Gauge(
     "db_connections_active",
-    "Numar conexiuni active la MySQL"
+    "Number of active MySQL connections"
 )
 
 
-# Cate requesturi primesti pe endpoint/metoda/status
+# HTTP requests by endpoint, method, and status
 http_requests_total = Counter(
     "http_requests_total",
-    "Numar request-uri HTTP",
+    "Total HTTP requests",
     ["method", "endpoint", "status"]
 )
 
-# Durata requesturilor pe endpoint
+# Request duration per endpoint
 http_request_duration_seconds = Histogram(
     "http_request_duration_seconds",
-    "Durata requesturilor HTTP (secunde)",
+    "HTTP request duration in seconds",
     ["endpoint"],
     buckets=[0.05, 0.1, 0.25, 0.5, 1, 2, 5]
 )
 
-# Notificari Discord esuate
+# Failed Discord notifications
 discord_webhook_failures_total = Counter(
     "discord_webhook_failures_total",
-    "Numar notificari Discord esuate"
+    "Total failed Discord notifications"
 )

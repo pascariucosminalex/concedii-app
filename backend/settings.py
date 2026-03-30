@@ -26,7 +26,7 @@ def get_setting(name: str, default: Optional[str] = None) -> Optional[str]:
             if row:
                 return row[0]
     except mysql_errors.Error as exc:
-        LOGGER.error("Nu pot citi setarea %s: %s", name, exc)
+        LOGGER.error("Could not read setting %s: %s", name, exc)
     finally:
         conn.close()
     return default
@@ -34,7 +34,7 @@ def get_setting(name: str, default: Optional[str] = None) -> Optional[str]:
 
 def set_setting(name: str, value: str) -> None:
     if UNIT_TESTING:
-        LOGGER.debug("Ignor setarea %s în modul UNIT_TESTING", name)
+        LOGGER.debug("Ignoring setting %s in UNIT_TESTING mode", name)
         return
     conn = get_conn()
     try:
@@ -46,7 +46,7 @@ def set_setting(name: str, value: str) -> None:
             )
         conn.commit()
     except mysql_errors.Error as exc:
-        LOGGER.error("Nu pot salva setarea %s: %s", name, exc)
+        LOGGER.error("Could not save setting %s: %s", name, exc)
         conn.rollback()
         raise
     finally:

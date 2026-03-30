@@ -6,7 +6,7 @@ from typing import Optional
 from mysql.connector import pooling, errors as mysql_errors
 
 # -------------------------------------------------------
-#  Importuri interne
+#  Internal imports
 # -------------------------------------------------------
 if __package__ in (None, ""):
     CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -48,17 +48,17 @@ else:
     )
 
 # -------------------------------------------------------
-#  Config MySQL
+#  MySQL config
 # -------------------------------------------------------
 MYSQL_HOST = os.getenv("MYSQL_HOST")
 MYSQL_USER = os.getenv("MYSQL_USER")
 MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD")
-MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "concedii")
+MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "employee_leave")
 UNIT_TESTING = os.getenv("UNIT_TESTING") == "1"
 
 if not UNIT_TESTING and not all([MYSQL_HOST, MYSQL_USER, MYSQL_PASSWORD]):
     sys.stderr.write(
-        "❌ ERROR: Lipsesc variabile obligatorii de mediu (MYSQL_*)\n"
+        "❌ ERROR: Missing required environment variables (MYSQL_*)\n"
     )
     sys.exit(1)
 
@@ -68,14 +68,14 @@ if UNIT_TESTING:
     MYSQL_PASSWORD = MYSQL_PASSWORD or "mock"
 
 # -------------------------------------------------------
-#  Metrics primary flag
+#  Primary metrics flag
 # -------------------------------------------------------
 IS_METRICS_PRIMARY = os.getenv("METRICS_PRIMARY", "false").strip().lower() in {
     "1", "true", "yes", "on"
 }
 
 # -------------------------------------------------------
-#  Pool de conexiuni MySQL
+#  MySQL connection pool
 # -------------------------------------------------------
 try:
     DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "4"))
@@ -86,7 +86,7 @@ cnx_pool = (
     None
     if UNIT_TESTING
     else pooling.MySQLConnectionPool(
-        pool_name="concedii_pool",
+        pool_name="employee_leave_pool",
         pool_size=max(1, DB_POOL_SIZE),
         pool_reset_session=True,
         host=MYSQL_HOST,
@@ -101,9 +101,9 @@ cnx_pool = (
 #  Helpers
 # -------------------------------------------------------
 def get_conn(select_db: bool = True):
-    """Returnează o conexiune MySQL din pool."""
+    """Return a MySQL connection from the pool."""
     if UNIT_TESTING:
-        raise RuntimeError("Conexiunile la DB sunt dezactivate în modul de test.")
+        raise RuntimeError("Database connections are disabled in test mode.")
 
     conn = cnx_pool.get_connection()
     db_connections_active.set(cnx_pool._cnx_queue.qsize())
@@ -117,10 +117,10 @@ def get_conn(select_db: bool = True):
 
 
 def update_gauges(conn):
-    """Actualizează metricile Prometheus legate de utilizatori și concedii."""
+    """Refresh Prometheus metrics related to users and leave requests."""
     with conn.cursor() as cur:
         try:
-            # Total utilizatori
+            # Total users
             cur.execute("SELECT COUNT(*) FROM users")
             users_total.set(cur.fetchone()[0])
 
@@ -139,7 +139,7 @@ def update_gauges(conn):
             # Pending by user
             if hasattr(pending_leaves_by_user, "clear"):
                 pending_leaves_by_user.clear()
-            else:  # fallback pentru versiuni mai vechi de prometheus_client
+            else:  # Fallback for older prometheus_client versions
                 pending_leaves_by_user._metrics.clear()
 
             cur.execute(
@@ -161,7 +161,7 @@ def update_gauges(conn):
 
 
 def init_db(bcrypt_instance):
-    """Inițializează structura bazei de date și utilizatorul admin."""
+    """Initialize the database schema and the default admin user."""
     if UNIT_TESTING:
         return
 
@@ -206,7 +206,7 @@ def init_db(bcrypt_instance):
                         end DATE NOT NULL,
                         type VARCHAR(20) NOT NULL,
                         reason VARCHAR(100)
-                            NOT NULL DEFAULT 'Concediu de odihnă',
+                            NOT NULL DEFAULT 'Annual leave',
                         days INT NOT NULL,
                         status VARCHAR(20) NOT NULL DEFAULT 'pending',
                         FOREIGN KEY (user_id)
@@ -222,7 +222,7 @@ def init_db(bcrypt_instance):
                         """
                         ALTER TABLE leaves
                         ADD COLUMN reason VARCHAR(100)
-                        NOT NULL DEFAULT 'Concediu de odihnă' AFTER type
+                        NOT NULL DEFAULT 'Annual leave' AFTER type
                         """
                     )
 
@@ -289,7 +289,7 @@ def init_db(bcrypt_instance):
 
         conn.commit()
 
-        # Actualizează allowance-uri pentru toți utilizatorii
+        # Refresh allowances for all users
         if not UNIT_TESTING:
             with conn.cursor() as cur:
                 cur.execute("SELECT id FROM users")
@@ -322,7 +322,7 @@ _refresh_thread = None
 
 
 def start_metrics_refresher(interval_seconds: Optional[int] = None) -> None:
-    """Rulează un thread care actualizează periodic metricile DB."""
+    """Run a background thread that periodically refreshes DB metrics."""
     global _refresh_thread
 
     if UNIT_TESTING or not IS_METRICS_PRIMARY:

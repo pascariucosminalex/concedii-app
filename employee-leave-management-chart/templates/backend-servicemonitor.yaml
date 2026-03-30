@@ -3,14 +3,14 @@
 # apiVersion: monitoring.coreos.com/v1
 # kind: ServiceMonitor
 # metadata:
-#   name: concedii-backend-monitor
+#   name: employee-leave-backend-monitor
 #   namespace: {{ default "monitoring" $svcMon.namespace }}
 #   labels:
 #     release: {{ default "monitoring" $svcMon.releaseLabel }}
 # spec:
 #   selector:
 #     matchLabels:
-#       app: concedii-backend
+#       app: employee-leave-backend
 #   namespaceSelector:
 #     matchNames:
 #       - {{ .Values.namespace }}

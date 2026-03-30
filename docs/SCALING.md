@@ -1,29 +1,29 @@
 # Scaling & High Availability
 
-## Configurare curentă
+## Current Configuration
 - `backend.autoscaling.enabled`: `true`
 - `backend.autoscaling.minReplicas`: `1`
 - `backend.autoscaling.maxReplicas`: `5`
 - `backend.autoscaling.targetCPUUtilizationPercentage`: `70`
 
-Aceste valori sunt definite în `concedii-chart/values.yaml` și sunt folosite de `templates/backend-hpa.yaml` pentru a crea un `HorizontalPodAutoscaler` în cluster. Dacă vrei HA permanent, setează `minReplicas` la `2` și actualizează `backend.replicaCount` la `2` pentru primul rollout.
+These values are defined in `employee-leave-management-chart/values.yaml` and used by `templates/backend-hpa.yaml` to create a `HorizontalPodAutoscaler` in the cluster. If you want permanent HA, set `minReplicas` to `2` and update `backend.replicaCount` to `2` for the first rollout.
 
-## Verificări în cluster
-Pentru a vedea HPA-ul în Kubernetes, rulează:
-
-```sh
-kubectl get hpa -n concedii
-```
-
-Output-ul îți arată câte poduri sunt active (`CURRENT`) și câte sunt dorite (`DESIRED`).
-
-Pentru a vedea podurile și pe ce noduri rulează:
+## Cluster Checks
+To inspect the HPA in Kubernetes, run:
 
 ```sh
-kubectl get pods -n concedii -o wide
+kubectl get hpa -n employee-leave
 ```
 
-## Ajustări recomandate
-1. **Min replici:** `values.yaml` → `backend.autoscaling.minReplicas: 2` pentru redundanță.
-2. **Antiaffinity:** adaugă `podAntiAffinity` în Deployment ca replicile să fie răspândite pe noduri diferite.
-3. **Alarme:** configurează alerte Prometheus pe metrica `http_requests_total` și `http_request_duration_seconds` pentru a detecta supraîncărcări.
+The output shows how many pods are active (`CURRENT`) and how many are desired (`DESIRED`).
+
+To see the pods and the nodes they run on:
+
+```sh
+kubectl get pods -n employee-leave -o wide
+```
+
+## Recommended Adjustments
+1. **Minimum replicas:** set `values.yaml` → `backend.autoscaling.minReplicas: 2` for redundancy.
+2. **Anti-affinity:** add `podAntiAffinity` to the Deployment so replicas are spread across different nodes.
+3. **Alerts:** configure Prometheus alerts on `http_requests_total` and `http_request_duration_seconds` to detect overload situations.

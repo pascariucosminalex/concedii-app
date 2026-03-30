@@ -1,13 +1,13 @@
-namespace: concedii
+namespace: employee-leave
 
 backend:
-  name: concedii-backend
-  image: cosminregistrydev.azurecr.io/concedii-backend
+  name: employee-leave-backend
+  image: cosminregistrydev.azurecr.io/employee-leave-backend
   tag: ""
   replicaCount: 2
   port: 5000
   servicePortName: http
-  secretName: concedii-secrets
+  secretName: employee-leave-secrets
   selectorLabel: backend
   env:
     - name: PORT
@@ -89,7 +89,7 @@ backend:
   serviceAccountName: default
 
 frontend:
-  image: cosminregistrydev.azurecr.io/concedii-frontend
+  image: cosminregistrydev.azurecr.io/employee-leave-frontend
   tag: ""
   replicaCount: 2
   port: 80
@@ -109,8 +109,8 @@ frontend:
 ingress:
   enabled: true
   className: nginx
-  host: cosmin-concedii.bench.az.am-isd.com
-  tlsSecret: concedii-tls
+  host: cosmin-employee-leave.bench.az.am-isd.com
+  tlsSecret: employee-leave-tls
   issuer: letsencrypt-prod
 
 certManager:
@@ -140,6 +140,6 @@ blackbox:
     portName: http
   module: http_2xx
   targets:
-    - https://cosmin-concedii.bench.az.am-isd.com
+    - https://cosmin-employee-leave.bench.az.am-isd.com
   scrapeInterval: 1m
   releaseLabel: prometheus

@@ -19,7 +19,7 @@ flowchart LR
 
   subgraph CI_CD[CI/CD]
     GHA[GitHub Actions]
-    Helm[Helm Chart\nconcedii-chart]
+    Helm[Helm Chart\nemployee-leave-management-chart]
   end
 
   subgraph Security[Security / Network]
@@ -41,4 +41,3 @@ flowchart LR
   Calico -->|Network Policies| Nginx
   Calico -->|Network Policies| API
   Cron -->|Cleanup IPs| Calico
-

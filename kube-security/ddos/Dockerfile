@@ -12,6 +12,6 @@ RUN apt-get update && apt-get install -y curl gnupg && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Copy detection script
-COPY detect_ddos_loki_notificare.py /app/detect_ddos_loki_notificare.py
+COPY detect_ddos_loki_notifications.py /app/detect_ddos_loki_notifications.py
 
-ENTRYPOINT ["python3", "/app/detect_ddos_loki_notificare.py"]
+ENTRYPOINT ["python3", "/app/detect_ddos_loki_notifications.py"]

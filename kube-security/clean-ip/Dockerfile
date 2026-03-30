@@ -10,6 +10,6 @@ RUN apt-get update && apt-get install -y curl gnupg && \
     pip install --no-cache-dir requests && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-COPY cleanup_blocked_ips_notify.py .
+COPY cleanup_blocked_ips_notifications.py .
 
-ENTRYPOINT ["python3", "/app/cleanup_blocked_ips_notify.py"]
+ENTRYPOINT ["python3", "/app/cleanup_blocked_ips_notifications.py"]

@@ -7,7 +7,7 @@ import os
 DISCORD_WEBHOOK = os.getenv("DISCORD_WEBHOOK")
 
 def send_discord_message(message):
-    """Trimite notificare pe Discord doar dacă există webhook configurat."""
+    """Send a Discord notification only when a webhook is configured."""
     if not DISCORD_WEBHOOK:
         print("⚠️  No Discord webhook configured.")
         return
@@ -19,7 +19,7 @@ def send_discord_message(message):
         print(f"⚠️ Failed to send Discord message: {e}")
 
 def list_blocked_policies():
-    """Returnează lista GNP-urilor de forma block-*."""
+    """Return the list of GlobalNetworkPolicy objects matching block-*."""
     try:
         result = subprocess.run(
             ["kubectl", "get", "globalnetworkpolicy", "--no-headers"],
@@ -29,7 +29,7 @@ def list_blocked_policies():
         )
         if result.returncode != 0:
             print("❌ Error listing policies:", result.stderr.strip())
-            send_discord_message(f"❌ Eroare la listarea GlobalNetworkPolicy: {result.stderr.strip()}")
+            send_discord_message(f"❌ Failed to list GlobalNetworkPolicy resources: {result.stderr.strip()}")
             return []
 
         policies = []
@@ -39,11 +39,11 @@ def list_blocked_policies():
                 policies.append(name)
         return policies
     except Exception as e:
-        send_discord_message(f"❌ Eroare la interogarea Calico: {e}")
+        send_discord_message(f"❌ Failed to query Calico: {e}")
         return []
 
 def delete_policy(name):
-    """Șterge o regulă block-* și trimite notificare Discord."""
+    """Delete a block-* policy and notify Discord."""
     try:
         subprocess.run(["kubectl", "delete", "globalnetworkpolicy", name], check=True, timeout=10)
         ip = name.replace("block-", "").replace("-", ".")
@@ -51,10 +51,10 @@ def delete_policy(name):
         send_discord_message(f"🧹 unblocked IP: `{ip}`")
     except subprocess.CalledProcessError as e:
         print(f"❌ Failed to delete {name}: {e}")
-        send_discord_message(f"❌ Eroare la ștergerea regulii `{name}`: {e}")
+        send_discord_message(f"❌ Failed to delete rule `{name}`: {e}")
     except Exception as e:
         print(f"❌ Unexpected error deleting {name}: {e}")
-        send_discord_message(f"❌ Eroare neașteptată la ștergerea regulii `{name}`: {e}")
+        send_discord_message(f"❌ Unexpected error while deleting rule `{name}`: {e}")
 
 def main():
     policies = list_blocked_policies()

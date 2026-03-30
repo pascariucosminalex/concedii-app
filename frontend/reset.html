@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ro">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Resetare parolă</title>
+  <title>Password Reset</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="style.css" rel="stylesheet">
   <style>
@@ -21,9 +21,9 @@
       const token = getToken();
       const pass = document.getElementById('newPass').value;
       const pass2 = document.getElementById('newPass2').value;
-      if (!token) { alert('Token lipsă sau link invalid.'); return; }
-      if (!pass || pass.length < 6) { alert('Parola trebuie să aibă minim 6 caractere.'); return; }
-      if (pass !== pass2) { alert('Parolele nu coincid.'); return; }
+      if (!token) { alert('Missing token or invalid link.'); return; }
+      if (!pass || pass.length < 6) { alert('Password must be at least 6 characters long.'); return; }
+      if (pass !== pass2) { alert('Passwords do not match.'); return; }
 
       try {
         const res = await fetch('/api/password/reset/confirm', {
@@ -33,38 +33,37 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          alert(data.error || 'Nu am putut reseta parola.');
+          alert(data.error || 'Could not reset the password.');
           return;
         }
-        alert('Parola a fost resetată. Te redirecționăm la login.');
+        alert('Password reset completed. Redirecting to login.');
         window.location.href = '/index.html';
       } catch (err) {
-        alert('Eroare de rețea. Încearcă din nou.');
+        alert('Network error. Please try again.');
       }
     }
   </script>
   <base href="/">
   <script>
-    // Asigură-te că linkul funcționează când frontendul e servit sub rădăcina NGINX.
+    // Keep the link working when the frontend is served from the NGINX root.
   </script>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net;">
 </head>
 <body class="bg-light">
   <div class="card shadow p-4">
-    <h4 class="mb-3">🔐 Resetează parola</h4>
+    <h4 class="mb-3">🔐 Reset Password</h4>
     <form onsubmit="submitReset(event)">
       <div class="mb-3">
-        <label class="form-label" for="newPass">Parolă nouă</label>
+        <label class="form-label" for="newPass">New password</label>
         <input id="newPass" type="password" class="form-control" required minlength="6">
       </div>
       <div class="mb-3">
-        <label class="form-label" for="newPass2">Confirmă parola</label>
+        <label class="form-label" for="newPass2">Confirm password</label>
         <input id="newPass2" type="password" class="form-control" required minlength="6">
       </div>
-      <button type="submit" class="btn btn-primary w-100">Resetează</button>
-      <a class="btn btn-link w-100 mt-2" href="/index.html">Înapoi la login</a>
+      <button type="submit" class="btn btn-primary w-100">Reset Password</button>
+      <a class="btn btn-link w-100 mt-2" href="/index.html">Back to login</a>
     </form>
   </div>
 </body>
 </html>
-

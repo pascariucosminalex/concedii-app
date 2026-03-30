@@ -1,8 +1,8 @@
 {
   "id": null,
-  "uid": "concedii-monitoring",
-  "title": "Concedii - Observability",
-  "tags": ["concedii", "production"],
+  "uid": "employee-leave-monitoring",
+  "title": "Leave - Observability",
+  "tags": ["employee-leave", "production"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,

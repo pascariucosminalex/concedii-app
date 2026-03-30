@@ -101,7 +101,7 @@ def summarize_allowances_rows(rows):
         reason = row["reason"]
         remaining = row["remaining_days"] or 0
         meta = LEAVE_REASON_CATALOG.get(reason, {})
-        if meta.get("type") == "normal" and reason == "Concediu de odihnă":
+        if meta.get("type") == "normal" and reason == "Annual leave":
             remaining_normal = remaining
         elif meta.get("type") == "special":
             remaining_special += remaining

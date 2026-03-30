@@ -1,23 +1,23 @@
 {{ define "GeneralAlerts" -}}
 
-{{/* === Cereri de concediu pending === */}}
-{{ if eq .CommonLabels.alertname "Cererile de concediu pending" }}
+{{/* === Pending leave requests === */}}
+{{ if eq .CommonLabels.alertname "Pending leave requests" }}
   {{ if eq .Status "firing" }}
-🚨 **Cereri de concediu în așteptare** 🚨  
-📋 Număr cereri: {{ printf "%.0f" (index (index .Alerts 0).Values "A") }}
+🚨 **Pending leave requests** 🚨  
+📋 Request count: {{ printf "%.0f" (index (index .Alerts 0).Values "A") }}
   {{ else }}
-✅ Nu mai există cereri de concediu în așteptare
+✅ There are no pending leave requests anymore
   {{ end }}
 
 {{/* === Volume Space Usage === */}}
 {{ else if eq .CommonLabels.alertname "Volume Space Usage" }}
   {{ range .Alerts }}
     {{ if eq .Status "firing" }}
-⚠️ **Utilizare PV ridicată** ⚠️  
+⚠️ **High PV usage** ⚠️  
 - PV: {{ .Labels.persistentvolumeclaim }} (ns: {{ .Labels.namespace }})  
-- Utilizare: {{ printf "%v" (index .Values "A") }}%
+- Usage: {{ printf "%v" (index .Values "A") }}%
     {{ else }}
-✅ Utilizarea PV pentru {{ .Labels.persistentvolumeclaim }} a revenit sub 80%
+✅ PV usage for {{ .Labels.persistentvolumeclaim }} is back below 80%
     {{ end }}
   {{ end }}
 
@@ -25,25 +25,25 @@
 {{ else if eq .CommonLabels.alertname "Disk Space Usage" }}
   {{ range .Alerts }}
     {{ if eq .Status "firing" }}
-🚨 **Spațiu pe disc aproape plin!** 🚨  
-💾 Instanță: {{ .Labels.instance }}  
-📊 Utilizare: {{ printf "%.1f" (index .Values "A") }}%  
+🚨 **Disk space almost full** 🚨  
+💾 Instance: {{ .Labels.instance }}  
+📊 Usage: {{ printf "%.1f" (index .Values "A") }}%  
 📍 Mountpoint: {{ .Labels.mountpoint }}  
-Recomandare: Curăță fișierele inutile sau extinde volumul.
+Recommendation: remove unnecessary files or expand the volume.
     {{ else }}
-✅ Spațiul pe disc pe {{ .Labels.instance }} a revenit sub 80%.
+✅ Disk usage on {{ .Labels.instance }} is back below 80%.
     {{ end }}
   {{ end }}
 
-{{/* === Trafic === */}}
-{{ else if eq .CommonLabels.alertname "trafic" }}
+{{/* === Traffic === */}}
+{{ else if eq .CommonLabels.alertname "traffic" }}
   {{ range .Alerts }}
     {{ if eq .Status "firing" }}
-🚨 **Trafic mare detectat!** 🚨  
+🚨 **High traffic detected** 🚨  
 🌐 IP: {{ .Labels.client_ip }}  
-📈 Număr cereri (ultimele 5m): {{ printf "%v" (index .Values "A") }}
+📈 Request count (last 5m): {{ printf "%v" (index .Values "A") }}
     {{ else }}
-✅ Traficul de pe IP-ul {{ .Labels.client_ip }} a revenit la normal
+✅ Traffic from IP {{ .Labels.client_ip }} is back to normal
     {{ end }}
   {{ end }}
 
@@ -51,22 +51,22 @@ Recomandare: Curăță fișierele inutile sau extinde volumul.
 {{ else if eq .CommonLabels.alertname "MySQL Uptime" }}
   {{ range .Alerts }}
     {{ if eq .Status "firing" }}
-🚨 **MySQL este DOWN!** 🚨  
-💾 Instanță: {{ .Labels.instance }}  
-❌ Prometheus nu mai primește metrica `mysql_global_status_uptime`.
+🚨 **MySQL is DOWN** 🚨  
+💾 Instance: {{ .Labels.instance }}  
+❌ Prometheus is no longer receiving the `mysql_global_status_uptime` metric.
     {{ else }}
-✅ MySQL este UP și funcționează normal
+✅ MySQL is UP and working normally
     {{ end }}
   {{ end }}
 
-{{/* === Alte alerte === */}}
+{{/* === Other alerts === */}}
 {{ else }}
   {{ range .Alerts }}
     {{ if eq .Status "firing" }}
-🚨 Alertă: {{ .Labels.alertname }}  
-📄 Detalii: {{ or .Annotations.summary .Annotations.description "Nicio descriere disponibilă" }}
+🚨 Alert: {{ .Labels.alertname }}  
+📄 Details: {{ or .Annotations.summary .Annotations.description "No description available" }}
     {{ else }}
-✅ Alertă rezolvată: {{ .Labels.alertname }}
+✅ Alert resolved: {{ .Labels.alertname }}
     {{ end }}
   {{ end }}
 {{ end }}

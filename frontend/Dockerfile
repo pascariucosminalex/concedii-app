@@ -4,8 +4,8 @@ RUN apk update && apk upgrade --no-cache
 
 WORKDIR /usr/share/nginx/html
 
-# Copiază frontend (html, css, js) în container
+# Copy the frontend assets (HTML, CSS, JS) into the container.
 COPY . /usr/share/nginx/html
 
-# Suprascrie config-ul default NGINX cu cel personalizat
+# Replace the default NGINX config with the custom one.
 COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf

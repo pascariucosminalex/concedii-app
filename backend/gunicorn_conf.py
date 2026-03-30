@@ -16,7 +16,7 @@ preload_app = os.getenv('GUNICORN_PRELOAD', 'false').lower() == 'true'
 
 
 class AccessLogFilter(logging.Filter):
-    """Filtrează hit-urile de healthcheck/metrici din access log."""
+    """Filter healthcheck and metrics hits out of the access log."""
 
     def __init__(self, name: str = ""):
         super().__init__(name)
@@ -28,7 +28,7 @@ class AccessLogFilter(logging.Filter):
         )
         self._agents = tuple(agent.strip().lower() for agent in raw_agents.split(',') if agent.strip())
 
-    def filter(self, record: logging.LogRecord) -> bool:  # pragma: no cover - integrat de Gunicorn
+    def filter(self, record: logging.LogRecord) -> bool:  # pragma: no cover - integrated by Gunicorn
         request = ""
         status_code = ""
         user_agent = ""
